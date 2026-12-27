@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no" />
+    <meta name="theme-color" content="#10293a" />
+    <link rel="icon" href="/leaf.svg" />
+    <title>风栖之境 · Aeralis</title>
+  </head>
+  <body>
+    <div id="hud">
+      <header>
+        <div class="title">
+          <img src="/leaf.svg" width="50" alt="" />
+          <div>
+            <h1 id="place">麦风原野</h1>
+            <small id="english">WINDSONG FIELDS</small>
+          </div>
+        </div>
+        <nav>
+          <button id="music" title="开启环境声 · M"><i data-lucide="volume-x"></i></button>
+          <button id="sun" title="切换至黄昏 · T"><i data-lucide="sun"></i></button>
+          <button id="full" title="全屏"><i data-lucide="maximize"></i></button>
+          <button id="info" title="操作指南 · ?"><i data-lucide="circle-help"></i></button>
+        </nav>
+      </header>
+      <div id="touchpad"><div></div></div>
+      <div id="vertical">
+        <button id="up" title="上升">＋</button><button id="down" title="下降">−</button>
+      </div>
+      <footer>
+        <aside>
+          <button id="fly" title="切换步行与飞行 · F"><i data-lucide="feather"></i>自由飞行</button>
+        </aside>
+        <div id="spots"></div>
+        <aside>
+          <button id="tour" title="沿路线游览 · P"><i data-lucide="play"></i>自动游览</button>
+        </aside>
+      </footer>
+      <div id="tips">
+        <span><b>W A S D</b> 移动</span><span><i data-lucide="mouse"></i> 拖动环视</span
+        ><span id="action"><b>Shift</b> 加速</span><span><b>H</b> 隐藏界面</span>
+      </div>
+    </div>
+    <button id="restore" title="显示界面"><i data-lucide="compass"></i></button>
+    <dialog>
+      <button id="close" title="关闭"><i data-lucide="x"></i></button>
+      <img src="/leaf.svg" width="64" alt="" />
+      <h2>风栖之境</h2>
+      <small>A E R A L I S</small>
+      <p>沿麦田小径登上白石山丘，穿过钟楼背后的长桥，就能踏上世界树的环道。</p>
+      <section>
+        <span>移动 · 加速</span><span>W A S D 或方向键 · Shift</span> <span>环视 · 调整视野</span
+        ><span>拖动 · 滚轮</span> <span>步行与飞行</span><span>F</span> <span>上升 · 下降</span
+        ><span>空格 · Ctrl 或 Q</span> <span>前往观景点</span><span>1 – 5</span>
+        <span>自动游览 · 隐藏界面</span><span>P · H</span> <span>日照 · 环境声</span><span>T · M</span>
+      </section>
+      <p class="phone">左手摇杆移动，右手拖动环视。飞行时点按右侧加减号升降。</p>
+      <button id="resume">回到山谷</button>
+    </dialog>
+    <div id="fade"></div>
+    <div id="loading">
+      <img src="/leaf.svg" width="82" alt="" />
+      <h2>风栖之境</h2>
+      <small>A E R A L I S</small><progress max="1" value=".02"></progress>
+      <div id="message">风正穿过金色的麦浪</div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
