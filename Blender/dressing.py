@@ -372,6 +372,7 @@ def finish(scope,ends):
     bpy.ops.outliner.orphans_purge(do_recursive=True)
     sc.frame_set(1)
 def woodland():
+    if '--cities' in sys.argv:from boroughs import occupies_forest
     random.seed(620)
     mat('stand','grove.webp',(.69,.90,.62),True)
     for i in range(5):mat('woodland%u'%i,None,[(.108,.274,.12),(.195,.321,.047),(.16,.29,.073),(.13,.241,.066),(.096,.196,.063)][i])
@@ -383,6 +384,7 @@ def woodland():
         for j in range(49):
             f=random.gauss(x,36)
             g=random.gauss(y,26)
+            if '--cities' in sys.argv and occupies_forest(f,g):continue
             if abs(f-river(g))<48 or (abs(f)<170 and -480<g<-94):continue
             if abs(g+188+.22*f-33*sin(f*.013))<12:continue
             if abs(f-X)<152 and g<Y+446:continue

@@ -6,7 +6,8 @@ import bpy,json,struct,time
 from mathutils import Vector
 import subprocess
 root=Path(__file__).resolve().parent
-out=root/'UE5'
+cities=Path(bpy.data.filepath).stem=='Aeralis_Cities'
+out=root/('UE5_Cities' if cities else 'UE5')
 out.mkdir(exist_ok=True)
 cache=root/'cache'
 cache.mkdir(exist_ok=True)
@@ -18,6 +19,7 @@ files=[
  ('03_TreeDistrict',[14,15,16,17,18]),
  ('04_Abbey',[20,21,22,23,24,26]),
  ('05_Crops',[25])]
+if cities:files.extend([('06_SkyMarket',[40]),('07_RiverTowns',[41,42]),('08_MillRoad',[43,44,45,46]),('09_SouthGate',[47])])
 for m in bpy.data.materials:
     if not m.use_nodes:continue
     nt=m.node_tree
@@ -65,7 +67,7 @@ def bounds(objects):
 manifest={'metres':True,'axes':'Blender Z up | glTF Y up','cameras':[],'sectors':[]}
 for c in bpy.data.cameras:
     ob=next(o for o in scene.objects if o.data==c)
-    manifest['cameras'].append({'name':ob.name,'xyz_m':ob.location[:],'euler_xyz_rad':ob.rotation_euler[:],'sensor_mm':c.sensor_height,'focal_length_mm':c.lens})
+    manifest['cameras'].append({'name':ob.name,'xyz_m':ob.location[:],'look_dir':(ob.matrix_world.to_quaternion()@Vector((0,0,-1)))[:],'euler_xyz_rad':ob.rotation_euler[:],'sensor_mm':c.sensor_height,'focal_length_mm':c.lens})
 for name,nums in files:
     bpy.ops.object.select_all(action='DESELECT')
     cols=[g for g in scene.collection.children if g.name[:2].isdigit() and int(g.name[:2]) in nums]

@@ -323,6 +323,9 @@ def build():
     if DETAIL:
         from dressing import finish
         finish(globals(),ends)
+        if '--cities' in sys.argv:
+            from boroughs import expand
+            expand(globals())
     else:
         b=Mesh()
         for j,(p,q) in enumerate(ends):
@@ -364,11 +367,15 @@ def build():
     wide.view_settings.look='AgX - Medium High Contrast'
     wide.view_settings.exposure=.08
     wide.frame_start=wide.frame_end=3
+    if '--cities' in sys.argv:
+        wide.frame_end=6
+        for m in sc.timeline_markers:
+            if m.frame>=3:wide.timeline_markers.new(m.name,frame=m.frame).camera=m.camera
     wide.frame_set(3)
     sc.frame_set(1)
     sc.camera=city
     bpy.ops.file.pack_all()
-    name='Aeralis' if DETAIL else 'Aeralis_Massing'
+    name=('Aeralis_Cities' if '--cities' in sys.argv else 'Aeralis') if DETAIL else 'Aeralis_Massing'
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/(name+'.blend')),compress=True)
     if '--preview' in sys.argv:
         exec((OUT/'render.py').read_text(encoding='utf8'),{'__file__':str(OUT/'render.py')})

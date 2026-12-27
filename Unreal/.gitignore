@@ -1,0 +1,11 @@
+Aeralis/Binaries/
+Aeralis/Content/
+Aeralis/DerivedDataCache/
+Aeralis/Intermediate/
+Aeralis/Saved/
+**/__pycache__/
+*.sln
+*.log
+Aeralis/Config/DefaultInput.ini
+*.zip
+

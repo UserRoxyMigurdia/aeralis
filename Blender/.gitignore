@@ -10,3 +10,5 @@ views/*
 !views/Aeralis3.png
 !views/Block1.png
 !views/Block2.png
+UE5_Cities/
+!views/Cities[1-6].png

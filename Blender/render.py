@@ -18,7 +18,9 @@ sc.cycles.samples=int(arg('--samples','4'))
 sc.render.resolution_percentage=int(arg('--pct','42'))
 for f in arg('--cameras','12'):
     sc.frame_set(int(f))
-    if f=='3':
+    sc.render.resolution_x=900
+    sc.render.resolution_y=1600
+    if f in '3456':
         sc.render.resolution_x=1920
         sc.render.resolution_y=1080
     sc.render.filepath=str(out/(arg('--prefix','Frame')+f+'.png'))
