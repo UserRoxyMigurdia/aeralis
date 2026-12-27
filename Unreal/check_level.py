@@ -1,4 +1,4 @@
-"""Reload the saved UE level, check the eight imports and the camera rig."""
+"""Reload the saved UE level, check the nine imports and the camera rig."""
 from pathlib import Path
 import unreal as u, json, collections, traceback
 here=Path(__file__).resolve().parent

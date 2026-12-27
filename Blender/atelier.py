@@ -201,10 +201,12 @@ def perp(d):
     return d.cross(Z if abs(d.z)<.90 else EX).normalized()
 class Mesh:
     def __init__(self):
-        self.v=[];self.f=[];self.uv=[];self.m=[];self.slots={}
-    def face(self,pts,k,uv=None):
+        self.v=[];self.f=[];self.uv=[];self.m=[];self.slots={};self.n={}
+    def face(self,pts,k,uv=None,normals=None):
         i=len(self.v)
         self.v.extend(pts)
+        if normals is not None:
+            for j,nv in enumerate(normals):self.n[i+j]=nv
         self.f.append(tuple(range(i,len(self.v))))
         self.m.append(self.slots.setdefault(k,len(self.slots)))
         self.uv.extend(uv if uv is not None else [(0,0),(1,0),(1,1),(0,1)][:len(pts)])
@@ -262,6 +264,13 @@ class Mesh:
         me.polygons.foreach_set('material_index',np.asarray(self.m,dtype=np.int32))
         me.uv_layers.new().data.foreach_set('uv',np.asarray(self.uv,dtype=np.float32).ravel())
         me.update()
+        if self.n:
+            # Foliage carries radial normals; every other face keeps its flat normal.
+            flat=[None]*len(self.v)
+            for poly in me.polygons:
+                for vi in poly.vertices:flat[vi]=poly.normal.copy()
+            me.shade_smooth()
+            me.normals_split_custom_set_from_vertices([self.n.get(i,flat[i]) for i in range(len(self.v))])
         return me
     def make(self,name,group,*args):
         if self.f:return obj(name,self.data(name),group,*args)

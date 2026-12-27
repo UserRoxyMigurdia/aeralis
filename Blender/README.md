@@ -13,9 +13,10 @@
 用 Blender 5.3.1 制作。建模单位为米，Z 轴向上。贴图已打包进生成的两个工程，单独复制任一文件也可查看。
 
 - `Aeralis_Massing.blend` 保留地貌、主干、树冠体块、空中桥廊、城墙和教堂，适合先改轮廓和比例。
-- `Aeralis.blend` 展开为 21 个集合。主场景在时间线第 1 帧看树城，第 2 帧看麦田。切换右上角场景到 **Panorama • 两城全景** 可用横幅相机看整座山谷。按数字小键盘 0 可退出或进入相机视图，按 F12 渲染。
+- `Aeralis.blend` 展开为 21 个集合，对应两座主城与沿河道路基础版。
+- `Aeralis_Cities.blend` 在基础版上通过 `boroughs.py` 扩展了地面城区（共 29 个集合、6 台相机、408 座新建地标与街区建筑，含南门区 `47 • South gate | Lantern district`），并通过 `foliage.py` 将树木、灌木、螺旋街边垂藤、世界树冠和远景林带全部替换为不透明实体几何叶团。主场景第 1–6 帧依次切换 6 台相机；切换右上角场景到 **Panorama • 两城全景** 可用 3–6 帧的横幅视角。
 - 首次载入材质可能需要编译着色器。显存紧张时按 Z 切换到实体模式，或暂时隐藏 11、16、25、30 号集合。
-- 两个文件由同一套脚本分别生成，手工修改前请另存。重新运行生成命令会覆盖对应的同名文件。
+- 三个文件由同一套脚本分别生成，手工修改前请另存。重新运行生成命令会覆盖对应的同名文件。
 
 ## 场景尺度和分层
 
@@ -31,19 +32,46 @@
 
 房屋和树木多为共享网格的独立对象。改动网格前可按需先建立单用户副本。树叶、麦穗、云和远林使用透明贴片，近看会有交叉或穿插。动物与飞龙为静态姿势。可在 [原始资源](../public/world/) 中找到飞龙的骨骼动画。人物是尺度参照，建筑主要制作了外观。螺旋和地形尚未逐段完成可行走性检查。
 
+## 几何植被（`foliage.py`）
+
+橡树、灌木、棚架与螺旋街边垂藤、世界树冠以及远景林带均已去除透明贴片（`leaf0–3` 与 `stand`），改用不透明几何叶团与自定义径向法线：
+
+- 橡树与灌木以收窄的深色内芯配合双层折叠叶片包裹，法线按叶团径向与叶片朝向混合，在 Cycles 和 glTF/UE 中保持柔和体积感与清晰剪影。
+- 螺旋长街边缘的垂藤由 `fo.vine` 生成折叠叶片垂帘；世界树冠采用偏扁平的层叠叶团（`core=1`）。
+- 远景林带由 `fo.grove` 生成带树干的三簇深绿树冠（单棵约 75 面），避免贴片交叉或亮绿球体感。
+- 所有植被颜色通过 16 个不透明材质 `fol00–fol33`（4 组色板 × 4 级明暗）输出，麦穗、野花和云层仍保留透明贴片。
+
 ## 交给 UE5
 
-导出脚本生成的五个 GLB 分区共用世界原点。请按场景导入，保留各节点的变换。先导入地形，再加载树城和教堂，最后单独评估近景作物。以 1 米对应 UE 中的 100 厘米核对比例。不要逐个分区居中。各区包围盒和 Blender 相机参数见 `UE5/manifest.json`。
+导出脚本按打开的文件自动输出到 `UE5/`（基础版 5 分区）或 `UE5_Cities/`（扩展城区版 9 分区），共用世界原点。请按场景导入，保留各节点的变换。以 1 米对应 UE 中的 100 厘米核对比例。各区包围盒和 Blender 相机参数见对应目录下的 `manifest.json`。
 
 | 文件 | 内容 |
 | --- | --- |
-| 01_Terrain.glb | 山谷、河流、两城之间的道路和林带 |
+| 01_Terrain.glb | 山谷、河流、两城之间的道路和远景林带 |
 | 02_Skyroot.glb | 世界树、主街和外环高架 |
 | 03_TreeDistrict.glb | 树城建筑、花园、观景台、飞龙 |
 | 04_Abbey.glb | 山城、教堂、村庄、围栏、牲畜与人物 |
 | 05_Crops.glb | 麦田和路边花带 |
+| 06_SkyMarket.glb | 树下城区与市集广场（`--cities`） |
+| 07_RiverTowns.glb | 双岸市镇与观星台山丘（`--cities`） |
+| 08_MillRoad.glb | 磨坊巷、东门、街巷与旗帜花园（`--cities`） |
+| 09_SouthGate.glb | 南门区与灯笼街（`--cities`） |
 
-交换文件内嵌 PNG 或 JPEG，沿用基础色和透明裁剪。镜头雾、云卡、天空、日照与调色仅用于 Blender 预览。在 UE 中需要设置光照和雾，检查叶片与麦穗的双面遮罩，按需做实例化、碰撞、导航和出生点。当前版本尚未在 UE 中实测。
+交换文件内嵌 PNG 或 JPEG，沿用基础色和透明裁剪。镜头雾、云卡、天空、日照与调色仅用于 Blender 预览。9 分区 UE 5.9 工程的自动重建与验收见 [Unreal/](../Unreal/)（`rebuild.ps1` 与 `Aeralis/Fly.cmd`）。
+
+## 扩展城区预览（`Cities1–6.png`）
+
+| 树心城仰视 | 麦风原野 |
+| --- | --- |
+| ![树心城仰视](views/Cities1.png) | ![麦田通往修道院](views/Cities2.png) |
+
+| 两城全景 | 树下城区 |
+| --- | --- |
+| ![两城全景](views/Cities3.png) | ![树下城区](views/Cities4.png) |
+
+| 双岸市镇 | 市集街头 |
+| --- | --- |
+| ![双岸市镇](views/Cities5.png) | ![市集街头](views/Cities6.png) |
 
 ## 从仓库重建
 
@@ -54,12 +82,13 @@ npm.cmd ci
 node Blender/grow.mjs
 blender -b --factory-startup --python-exit-code 1 -P Blender/world.py -- --mass
 blender -b --factory-startup --python-exit-code 1 -P Blender/world.py
-blender -b Blender/Aeralis.blend --python-exit-code 1 -P Blender/render.py -- --cameras 123 --prefix Aeralis --pct 100 --samples 20
-blender -b Blender/Aeralis.blend --python-exit-code 1 -P Blender/export.py
-blender -b --factory-startup --python-exit-code 1 -P Blender/verify.py
+blender -b --factory-startup --python-exit-code 1 -P Blender/world.py -- --cities
+blender -b Blender/Aeralis_Cities.blend --python-exit-code 1 -P Blender/render.py -- --cameras 123456 --prefix Cities --pct 100 --samples 20
+blender -b Blender/Aeralis_Cities.blend --python-exit-code 1 -P Blender/export.py
+blender -b --factory-startup --python-exit-code 1 -P Blender/verify.py -- --cities
 ```
 
-`grow.mjs` 复用 EZ Tree 的橡树预设，输出中间网格到 cache。若改动原始贴图，应清掉 cache 里对应的贴图副本再导出。建模和验证脚本使用 Blender 自带的 Python。验证程序会重开两份工程，检查相机、贴图打包和螺旋分段，再将各 GLB 逐个导入空白场景，比对对象数量和空间范围。
+`grow.mjs` 复用 EZ Tree 的橡树预设，输出中间网格到 cache。若改动原始贴图，应清掉 cache 里对应的贴图副本再导出。建模和验证脚本使用 Blender 自带的 Python。验证程序会重开工程，检查相机、贴图打包、螺旋分段和地面城区建筑原型，再将各 GLB 逐个导入空白场景，比对对象数量和空间范围。
 
 ## 资源与许可
 

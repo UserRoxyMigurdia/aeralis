@@ -1,18 +1,25 @@
 """Modular building kit, planting, field crops and imported actors."""
 from atelier import *
+import foliage as fo
 trees=[]
 houses=[]
 turrets=[]
 def library():
+    fo.materials()
     for idx,(tr,le) in enumerate(json.loads((OUT/'cache'/'oak.json').read_text())):
         b=Mesh()
-        for (v,ix,uv),k in [(tr,'bark'),(le,'leaf'+str(idx%4))]:
-            verts=np.array(v).reshape(-1,3)[:,[0,2,1]]/42
-            verts[:,1]*=-1
-            pts=verts.tolist()
-            uvs=np.asarray(uv).reshape(-1,2).tolist()
-            for i,j,l in np.array(ix).reshape(-1,3):
-                b.face([pts[i],pts[j],pts[l]],k,[uvs[i],uvs[j],uvs[l]])
+        v,ix,uv=tr
+        verts=np.array(v).reshape(-1,3)[:,[0,2,1]]/42
+        verts[:,1]*=-1
+        pts=verts.tolist()
+        uvs=np.asarray(uv).reshape(-1,2).tolist()
+        for i,j,l in np.array(ix).reshape(-1,3):
+            b.face([pts[i],pts[j],pts[l]],'bark',[uvs[i],uvs[j],uvs[l]])
+        # EZ Tree places a quad card per leaf. Keep its placement, replace the cards with clumps.
+        cards=np.array(le[0]).reshape(-1,4,3)[:,:,[0,2,1]].mean(axis=1)/42
+        cards[:,1]*=-1
+        n=fo.crown_from_cards(b,[V(p) for p in cards.tolist()],.40,idx%4,4021+idx,.165 if idx<4 else .112)
+        print('Oak',idx,'clumps',n,'faces',len(b.f),flush=True)
         trees.append(b.data('EZ Oak • %02d'%idx))
     for variant in range(12):
         b=Mesh()
@@ -73,10 +80,11 @@ def tuft(b,p,w,h,k,a=0,tilt=0):
     up=Z*h*cos(tilt)+xy(a+pi/2,h*sin(tilt))
     b.q(p-x,p+x,p+x+up,p-x+up,k)
 def bush(b,p,r):
+    # Draw the same values as the card version so later placement stays unchanged.
     a=U(0,pi)
     k=pick(['leaf0','leaf1','leaf2','leaf3'])
-    for j in range(3):
-        tuft(b,p-Z*r*.23,2.16*r,r*1.65,k,a+j*1.04,U(-.39,.39))
+    tilt=[U(-.39,.39) for j in range(3)]
+    fo.bush(b,p-Z*r*.12,r,hash((a,k,tilt[0])))
 def crown(ends):
     b=Mesh()
     for j,(p,q) in enumerate(ends):
@@ -87,12 +95,10 @@ def crown(ends):
             m=q+xy(U(0,tau),U(8,41),U(0,45))
             r=U(15,32)
             k=pick(['leaf0','leaf1','leaf2','leaf1'])
-            for j in range(3):
-                a=U(0,pi)
-                tilt=U(.45,1.55)
-                up=Z*cos(tilt)+xy(a+pi/2,sin(tilt))
-                tuft(b,m-up*r,r*2.7,r*2,k,a,tilt)
-    b.make('Fine crown fans',CROWN)
+            tilts=[(U(0,pi),U(.45,1.55)) for j in range(3)]
+            rng=random.Random(hash((j,i,r)))
+            fo.clump(b,m+Z*r*.12,r*1.08,int(k[-1])%2,220,rng,1,rng.uniform(.56,.72),.27)
+    b.make('Fine crown clumps',CROWN)
 def climbing():
     for high in [False,True]:
         b=Mesh()
@@ -120,7 +126,8 @@ def climbing():
                 bush(b,pt(-U(6,10),U(-7,7),.45),U(.81,1.67))
             if k%3==0:
                 for i in range(4):
-                    tuft(b,pt(.24,i*.47,-U(1.6,4.8)),U(1.5,2.9),U(3.8,6),'leaf1',a+pi/2,-.085)
+                    drop=U(1.6,4.8); vw=U(1.5,2.9); vh=U(3.8,6)
+                    fo.vine(b,pt(.24,i*.47,-drop),vw,vh,a+pi/2,hash((k,i,drop)))
             t+=U(10.95,13.62)*scale/((r-10)*(1 if high else tau))
             k+=1
         b.make('Hanging orchard • '+str(int(high)),GREEN)
@@ -374,8 +381,6 @@ def finish(scope,ends):
 def woodland():
     if '--cities' in sys.argv:from boroughs import occupies_forest
     random.seed(620)
-    mat('stand','grove.webp',(.69,.90,.62),True)
-    for i in range(5):mat('woodland%u'%i,None,[(.108,.274,.12),(.195,.321,.047),(.16,.29,.073),(.13,.241,.066),(.096,.196,.063)][i])
     b=Mesh()
     for i in range(179):
         x=U(-340,2040)
@@ -391,8 +396,7 @@ def woodland():
             p=at(f,g,grassland(f,g)-.7)
             h=U(9,24)
             a=U(0,tau)
-            for k in range(2):tuft(b,p,h,h,'stand',a+k*1.57)
-            if j%3==0:b.tube([p+Z*z*h for z in [.24,.61,.85]],[.1*h,.29*h,.14*h],'woodland%d'%(j%5),5,6,.16)
+            fo.grove(b,p,h,hash((round(f,3),round(g,3))))
     b.make('Distant oak woods • LOD',LINK)
     for j in range(74):
         x=U(125,1475)

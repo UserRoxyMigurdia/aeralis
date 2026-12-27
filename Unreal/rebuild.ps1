@@ -1,4 +1,4 @@
-# From a fresh copy of the repository, after exporting the eight Blender districts.
+# From a fresh copy of the repository, after exporting the nine Blender districts.
 param([string]$EngineRoot = "D:\Epic\UE_5.9")
 $ErrorActionPreference = 'Stop'
 $project = Join-Path $PSScriptRoot 'Aeralis\Aeralis.uproject'
