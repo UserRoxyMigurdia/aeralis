@@ -1,0 +1,12 @@
+*.blend
+*.blend[0-9]*
+*.zip
+cache/
+__pycache__/
+UE5/
+views/*
+!views/Aeralis1.png
+!views/Aeralis2.png
+!views/Aeralis3.png
+!views/Block1.png
+!views/Block2.png

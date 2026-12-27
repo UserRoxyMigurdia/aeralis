@@ -2,7 +2,7 @@
 
 一个可离线探索的 3D 奇幻山谷。你可以沿麦田小径走上山顶，穿过石桥进入世界树城，也可以跟着飞龙升到树冠上方。
 
-**[下载最小可玩包 · 3.43 MiB](https://github.com/UserRoxyMigurdia/aeralis/raw/refs/heads/main/Aeralis-mini.zip)** · [查看源码](src/) · [查看美术资源](docs/美术资源.md)
+**[下载最小可玩包 · 3.43 MiB](https://github.com/UserRoxyMigurdia/aeralis/raw/refs/heads/main/Aeralis-mini.zip)** · [Blender 大场景与渲染图](Blender/) · [查看源码](src/) · [查看美术资源](docs/美术资源.md)
 
 解压后用开启硬件加速的 Chrome 或 Edge 打开 `风栖之境.html`。模型、贴图、动画和环境声都在这个文件里，无需安装其他软件。精简版压缩了资源，保留了全部地点与操作。
 
