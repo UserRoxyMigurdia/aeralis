@@ -1,7 +1,7 @@
 """Generate lightweight game-ready prop GLBs for UE 5.9 HISM/ISM instancing.
 
 Outputs into Unreal/Assets/Meshes/:
-  - SM_GrassTuft.glb : ~60-tri curved 3D grass tuft (v=0 root -> UE UV.y=1, v=1 tip -> UE UV.y=0)
+  - SM_GrassTuft.glb : 120-tri curved 3D grass tuft (v=0 root -> UE UV.y=1, v=1 tip -> UE UV.y=0)
   - SM_DustMote.glb  : 4-tri crossed quad for floating sunlit pollen/dust motes
 """
 import bpy, random
@@ -36,29 +36,30 @@ def build_grass_tuft():
     uvs = []
     norms = []
 
-    # 12 gracefully curved blades arranged in an organic clump, ~60 tris total.
-    blade_count = 12
+    # Two dozen tapered blades with slightly different twist, lean and height.
+    blade_count = 24
     for i in range(blade_count):
         angle = (tau * i / blade_count) + rng.uniform(-0.22, 0.22)
         radial = rng.uniform(0.05, 0.36) if i >= 3 else rng.uniform(0.0, 0.14)
         lean_ang = angle + rng.uniform(-0.45, 0.45)
-        h = rng.uniform(0.36, 0.78)
-        w0 = rng.uniform(0.042, 0.068)
-        bend = rng.uniform(0.14, 0.38) * h
+        h = rng.uniform(0.24, 0.56)
+        w0 = rng.uniform(0.009, 0.021)
+        bend = rng.uniform(0.19, 0.64) * h
 
         root = V((cos(angle) * radial, sin(angle) * radial, 0.0))
         out_dir = V((cos(lean_ang), sin(lean_ang), 0.0))
         side_dir = V((-sin(lean_ang), cos(lean_ang), 0.0))
 
-        # 2 quad-like tapered segments + tip triangle = 5 tris/blade (60 tris total)
+        # 2 quad-like tapered segments + tip triangle = 5 tris/blade (120 tris total)
         p0_l = root - side_dir * w0
         p0_r = root + side_dir * w0
         c1 = root + out_dir * (bend * 0.28) + V((0, 0, h * 0.42))
         p1_l = c1 - side_dir * (w0 * 0.78)
         p1_r = c1 + side_dir * (w0 * 0.78)
         c2 = root + out_dir * (bend * 0.68) + V((0, 0, h * 0.76))
-        p2_l = c2 - side_dir * (w0 * 0.42)
-        p2_r = c2 + side_dir * (w0 * 0.42)
+        side_tip = (side_dir + out_dir * rng.uniform(-.85, .85)).normalized()
+        p2_l = c2 - side_tip * (w0 * 0.42)
+        p2_r = c2 + side_tip * (w0 * 0.42)
         tip = root + out_dir * (bend * 1.15) + V((0, 0, h))
 
         n_base = V((0.0, 0.0, 1.0))

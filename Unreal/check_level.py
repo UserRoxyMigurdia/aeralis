@@ -35,6 +35,7 @@ def check():
         lbl = a.get_actor_label()
         if isinstance(a, u.StaticMeshActor):
             c = a.static_mesh_component
+            assert c.get_collision_enabled()==u.CollisionEnabled.NO_COLLISION, (lbl,c.get_collision_profile_name())
             mesh = c.static_mesh
             if mesh is None:
                 bad.append(lbl); continue
@@ -101,7 +102,7 @@ def check():
     # Master materials compile check
     expected_masters = [
         'M_AeralisGrass', 'M_AeralisPBR', 'M_AeralisFoliage', 'M_AeralisCrop',
-        'M_AeralisGrassTuft', 'M_AeralisCloth', 'M_AeralisWater', 'M_AeralisDust',
+        'M_AeralisGrassTuft', 'M_AeralisCloth', 'M_AeralisWater', 'M_AeralisDust', 'M_AeralisWings',
     ]
     mat_errs = {}
     for name in expected_masters:
@@ -112,6 +113,15 @@ def check():
             mat_errs[name] = [str(e) for e in errs]
     log('Masters OK', len(expected_masters), 'errors', mat_errs, 'cloud_mat', cloud_mat_path)
     assert not mat_errs
+    wing = EAL.load_asset('/Game/Materials/M_AeralisWings')
+    assert wing.get_editor_property('used_with_skeletal_mesh')
+    for a in actors:
+        if isinstance(a,u.SkeletalMeshActor):
+            c = a.skeletal_mesh_component
+            for i in range(c.get_num_materials()):
+                assert c.get_material(i).get_editor_property('parent') == wing, a.get_actor_label()
+    log('Skeletal materials OK')
+    assert any(a.get_actor_label()=='Aeralis • Amber hour' for a in actors)
     assert cloud_mat_path and 'MI_AeralisCloud' in cloud_mat_path
 
     # Verify district instances are reparented to our custom masters
@@ -153,7 +163,7 @@ def check():
     assert len(seq_actors) == 1 and seq_actors[0][2] is True and seq_actors[0][3] == -1 and seq_actors[0][4] == 29
 
     log('Grass scatter instances', grass_count, 'Dust motes', dust_count)
-    assert grass_count >= 3500 and dust_count >= 500
+    assert grass_count >= 30000 and dust_count >= 500
 
     log('Ambience', amb_actors)
     assert len(amb_actors) == 1 and amb_actors[0][1] == 'SW_ValleyBreeze' and amb_actors[0][2] is True

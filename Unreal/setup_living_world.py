@@ -3,17 +3,18 @@
   2. Lightweight 3D grass tufts (HISM) scattered using the exact valley heightfield
   3. Floating golden sunlit dust motes (ISM) near hero viewpoints
   4. Skeletal-animated dragons (sun.glb) and eagles (eagle.glb) replacing static snapshots
-  5. Seamless 120 s looping LevelSequence (LS_WorldLife): 6 dragons, 16 eagles, 7 windmill sails
+  5. Seamless 120 s looping LevelSequence (LS_RidgeFlight): 6 dragons, 16 eagles, 7 windmill sails
   6. Looping valley wind ambience (breeze.mp3 -> SW_ValleyBreeze)
 """
 import unreal as ue
 from pathlib import Path
-import math, random, subprocess, time, traceback
+import math, random, subprocess, time, traceback, runpy
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
 LOG = ROOT / 'living.log'
-LOG.write_text('', encoding='utf8')
+if not globals().get('AERALIS_LIBRARY'):
+    LOG.write_text('', encoding='utf8')
 
 EAL = ue.EditorAssetLibrary
 AT = ue.AssetToolsHelpers.get_asset_tools()
@@ -36,7 +37,7 @@ def save_asset(asset):
     raise RuntimeError(f'Save failed: {asset.get_path_name()}')
 
 
-# Exact heightfield / road / river math matching Blender/world.py & Blender/boroughs.py
+# Heightfield for dust motes. Grass samples the final exported ground triangles.
 def smooth(t):
     t = max(0.0, min(1.0, t))
     return t * t * (3.0 - 2.0 * t)
@@ -142,12 +143,90 @@ def add_comp(actor, comp_cls):
     return bfl.get_object(bfl.get_data(sub_h))
 
 
-def setup_grass_scatter():
-    mesh = import_static_prop(
-        REPO / 'Unreal' / 'Assets' / 'Meshes' / 'SM_GrassTuft.glb',
-        '/Game/Foliage/GrassTuft',
-        '/Game/Materials/M_AeralisGrassTuft',
+def build_building_blockers():
+    """Spatial hash (16 m cells) of ground buildings/stalls to keep grass out of interiors."""
+    prefixes = (
+        'Arcade_house', 'Bell_tower', 'Meridian', 'Wool_exchange', 'East_tollgate',
+        'Windmill', 'Gabled_house', 'Watchtower', 'Sunset_bastion',
+        'building_market', 'building_well', 'St_Liora', 'Double_enceinte',
     )
+    cells = {}
+    count = 0
+    for a in ACTORS.get_all_level_actors():
+        if not isinstance(a, ue.StaticMeshActor):
+            continue
+        lbl = a.get_actor_label()
+        if lbl.startswith('Windmill_sails') or not lbl.startswith(prefixes):
+            continue
+        origin, extent = a.get_actor_bounds(False)
+        oz_m = origin.z * 0.01
+        if oz_m > 65.0:
+            continue
+        x, y = origin.x * 0.01, -origin.y * 0.01
+        r = max(2.5, min(18.0, math.hypot(extent.x, extent.y) * 0.0072)) * 0.82
+        entry = (x, y, r * r)
+        cx0, cx1 = math.floor((x - r) / 16.0), math.floor((x + r) / 16.0)
+        cy0, cy1 = math.floor((y - r) / 16.0), math.floor((y + r) / 16.0)
+        for cx in range(cx0, cx1 + 1):
+            for cy in range(cy0, cy1 + 1):
+                cells.setdefault((cx, cy), []).append(entry)
+        count += 1
+    log('BUILDING_BLOCKERS', count)
+
+    def blocked(x, y):
+        for bx, by, r2 in cells.get((math.floor(x / 16.0), math.floor(y / 16.0)), ()):
+            dx, dy = x - bx, y - by
+            if dx * dx + dy * dy < r2:
+                return True
+        return False
+
+    return blocked
+
+
+def on_pavement(x, y):
+    """True when (x, y) in Blender metres lies on the river, a road, lane, or plaza."""
+    if abs(x - river(y)) < 57.0:
+        return True
+    if 18.0 < x < 1510.0 and abs(y - road(x)) < 4.7:
+        return True
+    if 155.0 < x < 1442.0 and abs(abs(y - road(x)) - 28.0) < 3.2:
+        return True
+    if -395.0 < y < -94.0 and abs(x - 25.0 * math.sin(y * 0.026)) < 3.5:
+        return True
+    if -646.0 < y < -384.0 and abs(x - (15.4 + math.sin((y + 390.0) * 0.034) * 8.7)) < 4.1:
+        return True
+    if -216.0 < x < 178.0 and abs(y - (-315.0 + 8.0 * math.sin(x * 0.031))) < 3.5:
+        return True
+    if -203.0 < x < 140.0 and abs(y - (-395.0 + 10.0 * math.cos(x * 0.021))) < 3.1:
+        return True
+    rad = math.hypot(x, y)
+    if abs(rad - 169.0) < 3.4 or abs(rad - 219.0) < 3.4:
+        return True
+    for px, py, pr in (
+        (0.0, -242.0, 24.5),
+        (443.0, road(443.0), 14.5),
+        (974.0, -209.0, 17.5),
+        (782.0, road(782.0), 13.5),
+        (177.0, road(177.0), 15.5),
+    ):
+        if math.hypot(x - px, y - py) < pr:
+            return True
+    if -8.0 < y - Y0 < 240.0 and abs(x - X0 - track(y - Y0)) < 1.15:
+        return True
+    return False
+
+
+def setup_grass_scatter(reuse_existing_mesh=False):
+    if reuse_existing_mesh and EAL.does_asset_exist('/Game/Foliage/Meadow/SM_GrassTuft'):
+        mesh = EAL.load_asset('/Game/Foliage/Meadow/SM_GrassTuft')
+        mat = EAL.load_asset('/Game/Materials/M_AeralisGrassTuft')
+        mesh.set_material(0, mat)
+    else:
+        mesh = import_static_prop(
+            REPO / 'Unreal' / 'Assets' / 'Meshes' / 'SM_GrassTuft.glb',
+            '/Game/Foliage/Meadow',
+            '/Game/Materials/M_AeralisGrassTuft',
+        )
     actor = ACTORS.spawn_actor_from_class(ue.Actor, ue.Vector(0, 0, 0), ue.Rotator(0, 0, 0))
     actor.set_actor_label('AeralisGrassScatter')
     actor.set_folder_path('02_LivingWorld')
@@ -157,59 +236,160 @@ def setup_grass_scatter():
     hism.set_editor_property('cast_shadow', False)
     hism.set_collision_enabled(ue.CollisionEnabled.NO_COLLISION)
     try:
-        hism.set_cull_distances(16000, 26000)
+        hism.set_cull_distances(12000, 18500)
     except Exception:
         pass
 
     rng = random.Random(4207)
     transforms = []
+    in_building = build_building_blockers()
 
-    def add_tuft(x, y, s_min=0.75, s_max=1.55):
-        if abs(x - river(y)) < 62.0:
-            return
-        z = grassland(x, y)
-        if z < -3.0:
-            return
-        pos = bl_to_ue(x, y, z - 0.04)
-        rot = ue.Rotator(0.0, rng.uniform(0.0, 360.0), 0.0)
-        sx = rng.uniform(s_min, s_max)
-        sz = sx * rng.uniform(0.85, 1.35)
-        transforms.append(ue.Transform(location=pos, rotation=rot, scale=ue.Vector(sx, sx, sz)))
+    surface = runpy.run_path(str(ROOT / 'meadow.py'))['terrain_surface'](
+        REPO / 'Blender' / 'UE5_Cities' / '01_Terrain.glb')
 
-    # 1. Windplain hillside, around cottages & trail edges (skip wheat patch close to cam 2).
-    for _ in range(1800):
-        u = rng.uniform(-160.0, 160.0)
-        v = rng.uniform(42.0, 260.0)
-        if abs(u - track(v)) < 2.2:
-            continue
-        if v < 95.0 and abs(u) < 42.0:
-            continue
-        add_tuft(X0 + u, Y0 + v, 0.85, 1.75)
+    def place(x, y, z, scale):
+        rot = ue.Rotator(yaw=rng.uniform(-180, 180))
+        s = scale*rng.uniform(.78, 1.21)
+        transforms.append(ue.Transform(location=bl_to_ue(x, y, z-.044), rotation=rot,
+            scale=ue.Vector(s, s, s*rng.uniform(.78, 1.26))))
 
-    # 2. Bridgewater riverbanks & roadsides.
-    for _ in range(1400):
-        x = rng.uniform(190.0, 1340.0)
-        y = road(x) + rng.choice([-1.0, 1.0]) * rng.uniform(10.0, 125.0)
-        add_tuft(x, y, 0.90, 1.95)
+    # Clumps follow the contours of the exported triangles, including the
+    # low-poly banks where sampling the analytical height floats the roots.
+    def clump(cx, cy, count, spread, s_min=.76, s_max=1.37):
+        scale = rng.uniform(s_min, s_max)
+        for _ in range(count):
+            x, y = rng.gauss(cx, spread), rng.gauss(cy, spread * .67)
+            if on_pavement(x, y) or in_building(x, y):
+                continue
+            z = surface(x, y)
+            if z is not None and z > -4.9:
+                place(x, y, z, scale)
 
-    # 3. Skyroot meadows & south gate approach.
-    for _ in range(1600):
-        a = rng.uniform(0.0, math.tau)
-        r = rng.uniform(135.0, 440.0)
-        x, y = math.cos(a) * r, math.sin(a) * r
-        if abs(x) < 12.0 and -410.0 < y < -100.0:
-            continue
-        add_tuft(x, y, 0.95, 2.05)
-
-    # 4. Near riverbank strips north/south of the stone bridge.
-    for _ in range(700):
-        y = rng.uniform(-760.0, 200.0)
-        side = rng.choice([-1.0, 1.0])
-        x = river(y) + side * rng.uniform(63.0, 118.0)
-        add_tuft(x, y, 0.85, 1.75)
+    for _ in range(740):
+        v = rng.uniform(-3, 245)
+        u = track(v) + rng.choice([-1, 1]) * (1.48 + rng.random() ** 3 * 83)
+        clump(X0 + u, Y0 + v, rng.randint(8, 17), rng.uniform(.48, 2.45))
+    # Windplain cottage yards and flanking meadow margins (Concept Art #1).
+    for _ in range(420):
+        v = rng.uniform(34.0, 96.0)
+        u = rng.choice([-1.0, 1.0]) * rng.uniform(13.0, 62.0)
+        clump(X0 + u, Y0 + v, rng.randint(12, 18), rng.uniform(1.6, 3.0), .82, 1.42)
+    # Windplain Abbey grazing pasture slopes (Concept Art #1).
+    for _ in range(680):
+        v = rng.uniform(74.0, 238.0)
+        u = rng.uniform(-130.0, 130.0)
+        clump(X0 + u, Y0 + v, rng.randint(10, 17), rng.uniform(2.0, 4.2), .85, 1.48)
+    for _ in range(560):
+        x = rng.uniform(35, 1390)
+        clump(x, road(x) + rng.choice([-1, 1]) * (5.6 + rng.random() ** 3 * 85), 11, 1.28)
+    # Market Lane, East Road & Bridgewater town verges.
+    for _ in range(760):
+        x = rng.uniform(150.0, 1440.0)
+        clump(x, road(x) + rng.choice([-1.0, 1.0]) * rng.uniform(4.8, 34.0), rng.randint(11, 16), rng.uniform(1.1, 2.4), .80, 1.38)
+    for _ in range(260):
+        clump(rng.uniform(400.0, 1120.0), rng.uniform(-440.0, -140.0), 12, 2.6, .82, 1.40)
+    for _ in range(320):
+        y = rng.uniform(-390, -100)
+        clump(25 * math.sin(y * .026) + rng.choice([-1, 1]) * rng.uniform(3.8, 12), y, 19, 1.36)
+    for _ in range(480):
+        a = rng.uniform(0, math.tau)
+        r = rng.uniform(133, 325)
+        clump(r * math.cos(a), r * math.sin(a), 12, 2.5)
+    # Crown Wards outer ring & South Gate (09_SouthGate).
+    for _ in range(720):
+        clump(rng.uniform(-290.0, 220.0), rng.uniform(-520.0, -160.0), rng.randint(12, 18), rng.uniform(1.8, 3.4), .84, 1.46)
+    for _ in range(220):
+        y = rng.uniform(-760, 200)
+        clump(river(y) + rng.choice([-1, 1]) * rng.uniform(61, 85), y, 9, 1.22)
+    for _ in range(280):
+        y = rng.uniform(-620.0, 120.0)
+        clump(river(y) + rng.choice([-1.0, 1.0]) * rng.uniform(58.0, 118.0), y, 11, 2.2, .82, 1.42)
 
     hism.add_instances(transforms, False)
-    log('GRASS_SCATTER_COUNT', len(transforms))
+    seed_verges(hism)
+    log('GRASS_SCATTER_COUNT', hism.get_instance_count())
+
+
+def seed_verges(hism):
+    # Distribute by metres of road so the longest lower turns stay as full
+    # as the short turns up near the canopy. Retain clear gaps at landings.
+    rng = random.Random(725)
+    border = []
+
+    def add_tuft(px, py, pz, size):
+        p = bl_to_ue(px, py, pz - .048)
+        border.append(ue.Transform(
+            location=p,
+            rotation=ue.Rotator(yaw=rng.uniform(-180, 180)),
+            scale=ue.Vector(size, size, size * rng.uniform(.76, 1.24)),
+        ))
+
+    # Spiral Avenue: 3 staggered inner verge bands + 2 staggered outer planter bands.
+    t = .001
+    while t < 18.999:
+        a = -math.pi / 2 + (t - .48) * math.tau
+        r = 34 + 18 * smooth((t - 11) / 7) + 123 * math.exp(-t / 5.35) + 4.4 * math.cos(t * .76) + 3 * math.sin(t * 3.1)
+        verge = max(10.2, (21 + 31 * math.exp(-t / 6)) * .38)
+        distance = t * math.tau * r
+        thickness = .95 + .22 * math.sin(distance * .55) + .17 * math.cos(distance * .31)
+        ca, sa = math.cos(a), math.sin(a)
+        z_road = 25 + 37.5 * t
+        for lo, hi, s_lo, s_hi, prob in (
+            (8.46, 9.02, .56, .88, .92),   # curb edge
+            (9.02, 9.88, .72, 1.14, .95),  # mid verge
+            (9.88, 10.52, .66, 1.04, .90), # plinth edge
+        ):
+            if rng.random() < prob:
+                offset = rng.uniform(lo, hi)
+                h = .16 + .4 * (offset - 8.37) / max(.2, verge - 8.37)
+                add_tuft((r - offset) * ca, (r - offset) * sa, z_road + h, rng.uniform(s_lo, s_hi) * thickness)
+        if not any(abs(t - s) * r * math.tau < 5 for s in (5.142, 6.833, 11.18, 12.86)):
+            for lo, hi, s_lo, s_hi, prob in (
+                (1.04, 1.58, .56, .92, .88),
+                (1.58, 2.14, .58, .94, .88),
+            ):
+                if rng.random() < prob:
+                    offset = rng.uniform(lo, hi)
+                    add_tuft((r - offset) * ca, (r - offset) * sa, z_road + .26, rng.uniform(s_lo, s_hi) * thickness)
+        t += rng.uniform(.22, .38) / ((r - 5.35) * math.tau)
+
+    # Crown Ring (loop(t)): inner verge + outer planter.
+    verge_loop = 34 * .38
+    t = .001
+    while t < math.tau - .001:
+        r = 314 + 19 * math.sin(3 * t + .3)
+        z_ring = 327 + 121 * math.cos(t + .27) - 68 * math.sin(2 * t)
+        ca, sa = math.cos(t), math.sin(t)
+        if rng.random() < .86:
+            offset = rng.uniform(8.52, 10.65)
+            h = .16 + .4 * (offset - 8.37) / max(.2, verge_loop - 8.37)
+            add_tuft((r - offset) * ca, (r - offset) * sa, z_ring + h, rng.uniform(.68, 1.08))
+        if rng.random() < .84:
+            offset = rng.uniform(1.06, 2.10)
+            add_tuft((r - offset) * ca, (r - offset) * sa, z_ring + .26, rng.uniform(.58, .94))
+        t += rng.uniform(.42, .70) / (r - 5.35)
+
+    hism.add_instances(border, False)
+    hism.set_cull_distances(12000, 18500)
+    # A single tuft is only 120 triangles. Keep its thin blade silhouettes
+    # intact and use HISM distance culling for these small meshes.
+    mesh = hism.static_mesh
+    cfg = mesh.get_editor_property('nanite_settings')
+    cfg.set_editor_property('enabled', False)
+    mesh.set_editor_property('nanite_settings', cfg)
+    save_asset(mesh)
+
+
+def rebuild_grass_only():
+    """Refresh only AeralisGrassScatter inside the saved level without touching other actors."""
+    assert LEVEL.load_level(MAP), f'Failed to load {MAP}'
+    for a in list(ACTORS.get_all_level_actors()):
+        if a.get_actor_label() == 'AeralisGrassScatter':
+            ACTORS.destroy_actor(a)
+    setup_grass_scatter(reuse_existing_mesh=True)
+    ACTORS.set_selected_level_actors([])
+    assert LEVEL.save_current_level(), 'Failed saving level'
+    log('REBUILD_GRASS_ONLY_DONE')
 
 
 def setup_dust_motes():
@@ -247,7 +427,7 @@ def setup_dust_motes():
             sc = rng.uniform(0.65, 2.2)
             transforms.append(ue.Transform(
                 location=bl_to_ue(x, y, z),
-                rotation=ue.Rotator(0.0, rng.uniform(0.0, 360.0), 0.0),
+                rotation=ue.Rotator(yaw=rng.uniform(0.0, 360.0)),
                 scale=ue.Vector(sc, sc, sc),
             ))
     ism.add_instances(transforms, False)
@@ -331,11 +511,7 @@ def spawn_wildlife_actor(label, folder, skel_mesh, anim, pos, rot, scale, play_r
     return actor
 
 
-def yaw_offset_from_bounds(skel_mesh):
-    """glTF creatures exported nose-forward along +X or +Z become UE +X or +Y."""
-    ext = skel_mesh.get_bounds().box_extent
-    # If significantly longer along Y than X, nose points along ±Y -> offset -90°.
-    return -90.0 if ext.y > ext.x * 1.15 else 0.0
+FLIGHT = runpy.run_path(str(ROOT / 'flight.py'))
 
 
 def set_linear_key(channel, frame_num, value):
@@ -360,47 +536,34 @@ def get_xform_channels(section):
     return chans
 
 
-def key_orbit(seq, actor, cx, cy, z_base, radius, revs, phase0, amp_z, z_freq, bank_deg, scale, yaw_offset, total_frames=3600, samples=60):
+def key_flight(seq, actor, route, max_bank, scale, total_frames=3600):
     binding = seq.add_possessable(actor)
     track = binding.add_track(ue.MovieScene3DTransformTrack)
     section = track.add_section()
     section.set_range(0, total_frames)
-    chans = get_xform_channels(section)
-
-    # Sample closed orbit in Blender Z-up metres, convert to UE Z-up cm, unwrap yaw.
-    prev_yaw = None
-    for i in range(samples + 1):
-        u_t = i / samples
-        fr = round(u_t * total_frames)
-        theta = phase0 + u_t * revs * math.tau
-        bx = cx + radius * math.cos(theta)
-        by = cy + radius * math.sin(theta)
-        bz = z_base + amp_z * math.sin(u_t * z_freq * math.tau + phase0)
-        ux, uy, uz = bx * 100.0, -by * 100.0, bz * 100.0
-
-        # Velocity tangent in UE space
-        vx = -math.sin(theta) * revs
-        vy = -math.cos(theta) * revs
-        vz = amp_z * z_freq * math.cos(u_t * z_freq * math.tau + phase0) / max(1.0, radius)
-        yaw = math.degrees(math.atan2(vy, vx)) + yaw_offset
-        if prev_yaw is not None:
-            while yaw - prev_yaw > 180.0:
-                yaw -= 360.0
-            while yaw - prev_yaw < -180.0:
-                yaw += 360.0
-        prev_yaw = yaw
-        pitch = math.degrees(math.atan2(vz, max(0.001, math.hypot(vx, vy)))) * 0.5
-        roll = bank_deg if revs > 0 else -bank_deg
-
-        set_linear_key(chans['Location.X'], fr, ux)
-        set_linear_key(chans['Location.Y'], fr, uy)
-        set_linear_key(chans['Location.Z'], fr, uz)
-        set_linear_key(chans['Rotation.X'], fr, roll)
-        set_linear_key(chans['Rotation.Y'], fr, pitch)
-        set_linear_key(chans['Rotation.Z'], fr, yaw)
-        set_linear_key(chans['Scale.X'], fr, scale)
-        set_linear_key(chans['Scale.Y'], fr, scale)
-        set_linear_key(chans['Scale.Z'], fr, scale)
+    channels = get_xform_channels(section)
+    previous = None
+    speeds = []
+    for frame in range(0, total_frames+1, 6):
+        p, forward, up, speed = FLIGHT['pose'](frame/30, route, max_bank)
+        speeds.append(speed)
+        # Both skeletal imports have nose +Y and dorsal +Z in component space.
+        rot = ue.MathLibrary.make_rot_from_yz(ue.Vector(*forward), ue.Vector(*up))
+        right = ue.MathLibrary.get_right_vector(rot)
+        assert sum(a*b for a,b in zip((right.x,right.y,right.z),forward)) > .9999
+        angles = [rot.roll, rot.pitch, rot.yaw]
+        if previous is not None:
+            angles = [b+(a-b+180)%360-180 for a,b in zip(angles,previous)]
+            assert max(abs(a-b) for a,b in zip(angles,previous)) < 15
+        previous = angles
+        xyz = [x*100 for x in p]
+        if frame == 0:
+            actor.set_actor_location_and_rotation(ue.Vector(*xyz), rot, False, True)
+        for name,value in zip(_CANON_CHANS[:6],xyz+angles):
+            set_linear_key(channels[name],frame,value)
+    for name in _CANON_CHANS[6:]:
+        set_linear_key(channels[name],0,scale)
+    log('ROUTE', actor.get_actor_label(), 'm/s', round(min(speeds),1),round(max(speeds),1))
 
 
 def key_windmill_spin(seq, actor, revs, total_frames=3600):
@@ -427,7 +590,7 @@ def key_windmill_spin(seq, actor, revs, total_frames=3600):
 
 def setup_living_sequence(dragon_mesh, dragon_anim, eagle_mesh, eagle_anim):
     seq_dir = '/Game/Sequences'
-    seq_name = 'LS_WorldLife'
+    seq_name = 'LS_RidgeFlight'
     seq_path = f'{seq_dir}/{seq_name}'
     if EAL.does_asset_exist(seq_path):
         EAL.delete_asset(seq_path)
@@ -437,27 +600,15 @@ def setup_living_sequence(dragon_mesh, dragon_anim, eagle_mesh, eagle_anim):
     seq.set_playback_start(0)
     seq.set_playback_end(total_frames)
 
-    d_yaw_off = yaw_offset_from_bounds(dragon_mesh)
-    e_yaw_off = yaw_offset_from_bounds(eagle_mesh)
-    log('YAW_OFFSETS', 'dragon', d_yaw_off, 'eagle', e_yaw_off)
-
-    # 6 soaring dragons orbiting the World Tree
     d_len = max(0.2, dragon_anim.get_play_length())
-    dragon_specs = [
-        (110.0, 92.0, 1, 0.3, 12.0, 2, 18.0, 1.85, 0.68),
-        (138.0, 145.0, -1, 1.6, 16.0, 3, 21.0, 1.56, 0.72),
-        (168.0, 198.0, 1, 2.9, 18.0, 2, 16.0, 1.72, 0.64),
-        (195.0, 245.0, -1, 4.1, 22.0, 3, 20.0, 1.48, 0.76),
-        (124.0, 286.0, 1, 5.2, 14.0, 2, 22.0, 1.29, 0.70),
-        (182.0, 118.0, -1, 0.9, 15.0, 2, 19.0, 1.18, 0.74),
-    ]
-    for i, (r, z, dir_s, ph, az, zf, bank, sc, pr) in enumerate(dragon_specs, 1):
+    for i, spec in enumerate(FLIGHT['DRAGONS'], 1):
+        cx,cy,z,r,revs,ph,az,zf,bank,sc,pr = spec
         start_pos = bl_to_ue(r * math.cos(ph), r * math.sin(ph), z)
         actor = spawn_wildlife_actor(
             f'Dragon_Flight_{i:02d}', '02_LivingWorld/Dragons',
             dragon_mesh, dragon_anim, start_pos, ue.Rotator(0, 0, 0), sc, pr, (i * 0.37) % d_len,
         )
-        key_orbit(seq, actor, 0.0, 0.0, z, r, dir_s * (1 if r > 150 else 2), ph, az, zf, bank, sc, d_yaw_off, total_frames)
+        key_flight(seq, actor, spec[:8], bank, sc, total_frames)
 
     # 16 soaring eagles: 8 over Windplain Abbey hill, 8 over Skyroot valley
     rng = random.Random(3109)
@@ -468,7 +619,7 @@ def setup_living_sequence(dragon_mesh, dragon_anim, eagle_mesh, eagle_anim):
         cy = (Y0 + 230.0 + rng.uniform(-45, 45)) if abbey else (-120.0 + rng.uniform(-65, 65))
         r = rng.uniform(55.0, 118.0) if abbey else rng.uniform(95.0, 220.0)
         z = rng.uniform(72.0, 148.0) if abbey else rng.uniform(135.0, 340.0)
-        revs = rng.choice([2, 3, -2, -3, 4])
+        revs = rng.choice([2, 3, -2, -3]) if r < 119 else rng.choice([1, -1, 2, -2])
         ph = rng.uniform(0.0, math.tau)
         az = rng.uniform(6.0, 18.0)
         zf = rng.choice([2, 3])
@@ -480,7 +631,7 @@ def setup_living_sequence(dragon_mesh, dragon_anim, eagle_mesh, eagle_anim):
             f'Eagle_Flight_{i + 1:02d}', '02_LivingWorld/Eagles',
             eagle_mesh, eagle_anim, start_pos, ue.Rotator(0, 0, 0), sc, pr, (i * 0.19) % e_len,
         )
-        key_orbit(seq, actor, cx, cy, z, r, revs, ph, az, zf, bank, sc, e_yaw_off, total_frames)
+        key_flight(seq, actor, (cx,cy,z,r,revs,ph,az,zf), bank, sc, total_frames)
 
     # 7 spinning windmill sails
     sails = sorted(
@@ -572,7 +723,8 @@ def main():
 
 
 try:
-    main()
+    if not globals().get('AERALIS_LIBRARY'):
+        main()
 except Exception:
     log(traceback.format_exc())
     raise

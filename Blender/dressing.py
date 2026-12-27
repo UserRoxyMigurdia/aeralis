@@ -18,7 +18,7 @@ def library():
         # EZ Tree places a quad card per leaf. Keep its placement, replace the cards with clumps.
         cards=np.array(le[0]).reshape(-1,4,3)[:,:,[0,2,1]].mean(axis=1)/42
         cards[:,1]*=-1
-        n=fo.crown_from_cards(b,[V(p) for p in cards.tolist()],.40,idx%4,4021+idx,.165 if idx<4 else .112)
+        n=fo.crown_from_cards(b,[V(p) for p in cards.tolist()],.255,idx%4,4021+idx,.131 if idx<4 else .097)
         print('Oak',idx,'clumps',n,'faces',len(b.f),flush=True)
         trees.append(b.data('EZ Oak • %02d'%idx))
     for variant in range(12):
@@ -110,25 +110,33 @@ def climbing():
             r,a,z,w=(loop if high else avenue)(t)
             scale=(1 if high else (.81+.39*exp(-t/4)))*U(.88,1.23)
             def pt(off,dx=0,dz=0):
-                return xy(a,r+off,z+dz)+xy(a+pi/2,dx)
+                # Follow the actual curve instead of a horizontal tangent plane.
+                da=dx/max(1,r+off)
+                curve=loop if high else avenue
+                t1=t+da/(1 if high else tau)
+                rr,aa,zz,ww=curve(t1)
+                return xy(aa,rr+off,zz+dz)
             if k%9==0:
-                turret(pt(-11,0,.6),group,U(.82,1.34)*scale)
+                turret(pt(-14,0,.68),group,U(.82,1.34)*scale)
             elif k%7!=1:
-                house(pt(-min(w*.63,10.4),0,.98),group,a+pi/2+U(-.33,.33)+pick([0,0,0,pi/2]),scale)
-            if w>28 and k%3:
-                house(pt(-w+6,3,1.43),group,a+pi/2+U(-.38,.38),U(.85,1.26))
+                house(pt(-min(w-4,17.6),0,.78),group,a+pi/2+U(-.33,.33)+pick([0,0,0,pi/2]),scale)
+            # Keep the parcel layout stable when widening the upper promenade.
+            parcels=34 if high else 14+38*exp(-t/6)
+            if parcels>28 and k%3:
+                house(pt(-w+3.9,3,1.43),group,a+pi/2+U(-.38,.38),U(.85,1.26))
             if k%3==0:
-                plant(pt(-U(7,10),U(4.8,7.8),.05),GREEN,scale*U(4.5,9.4),True)
-            if w>23:plant(pt(-w+7,0,1),GREEN,U(8,14),True)
+                plant(pt(-U(11.2,13.4),U(4.8,7.8),.45),GREEN,scale*U(4.5,9.4),True)
+            if parcels>23:plant(pt(-w+7,0,1),GREEN,U(8,14),True)
             for i in range(5):
-                bush(b,pt(-U(.91,2.1),U(-7,7),.4),U(.43,1.27))
+                bush(b,pt(-U(1.19,1.76),U(-7,7),.26),U(.32,.69))
             for i in range(3):
-                bush(b,pt(-U(6,10),U(-7,7),.45),U(.81,1.67))
+                bush(b,pt(-U(10.4,12.1),U(-7,7),.46),U(.63,1.41))
             if k%3==0:
                 for i in range(4):
                     drop=U(1.6,4.8); vw=U(1.5,2.9); vh=U(3.8,6)
                     fo.vine(b,pt(.24,i*.47,-drop),vw,vh,a+pi/2,hash((k,i,drop)))
-            t+=U(10.95,13.62)*scale/((r-10)*(1 if high else tau))
+            spacing_r=r if high else r-18*smooth((t-11)/7)
+            t+=U(10.95,13.62)*scale/((spacing_r-10)*(1 if high else tau))
             k+=1
         b.make('Hanging orchard • '+str(int(high)),GREEN)
         print('Plots',k,flush=True)
@@ -173,7 +181,7 @@ def town():
             house(at(x,y,grassland(x,y)-.45),BASIN,-s*.7,1.44)
             plant(at(s*(14+9*j),y-6,grassland(x,y)),BASIN,16)
     b.make('Parterres',BASIN)
-def deck():
+def lookout_frame():
     b=Mesh()
     base=29.72
     for i in range(28):b.box((0,-363.8+.31*i,base-.22),19,.292,.22,'oak',0,3.4)
@@ -190,8 +198,36 @@ def deck():
         b.bar((s*9.4,-362.5,base+11),(s*7.9,-362.5,base+21),.42,'oak')
         for i in range(4):
             b.box((s*(10.1+.92*i),-358,base+20),.32,5,.5,'oak')
-            bush(b,at(s*(9+U(-1,4)),-358+U(-1.5,1),base+U(10,18)),U(.81,1.75))
-    b.make('Balcony • south watch',DECK)
+            # Shrubs grow along the connected timber shelf.
+            bush(b,at(s*(8.9+U(-.16,.17)),-359.5+i*1.0+U(-.18,.18),base+U(12.92,13.18)),U(.68,.88))
+        b.bar((s*9.4,-362.5,base+10),(s*8.9,-359.5,base+12.9),.24,'oak')
+        b.bar((s*8.9,-362.5,base+12.9),(s*8.9,-355.6,base+12.9),.3,'oak')
+        b.bar((s*8.9,-358.2,base+12.9),(s*9.9,-358.2,base+20.2),.29,'beam')
+        b.bar((s*8.9,-358.2,base+12.9),(s*5.2,-358.2,base+16),.24,'oak')
+        b.bar((s*5.2,-358.2,base+16),(0,-358.2,base+18),.28,'oak')
+        b.bar((s*8.9,-355.85,base+12.9),(s*9.9,-355.85,base+20.2),.22,'beam')
+        rng=random.Random(8832+s)
+        for i in range(13):
+            u=i/12
+            p=at(s*(8.9-u*3.7),-358.2,base+12.9+u*3.1)
+            fo.clump(b,p,.57+rng.random()*.46,i%3,82,rng,1,.87,.31)
+            if i%2:continue
+            length=rng.uniform(1.3,3.8)
+            old=p
+            for j in range(1,13):
+                t=j/12
+                q=p+at(.17*sin(7*t+i),.12*cos(6*t+i),-length*t)
+                b.bar(old,q,.041,'bark')
+                for side in (-1,1):
+                    n=V((rng.uniform(-.36,.36),-.88,rng.uniform(-.39,.46))).normalized()
+                    pos=q+at(side*.07,0,.02)
+                    fo.leaf(b,pos,n,rng.uniform(.19,.35)*(1-.38*t),'fol%d%d'%(i%3,1+rng.randrange(3)),rng,n)
+                old=q
+    return b
+
+def deck():
+    base=29.72
+    lookout_frame().make('Balcony • south watch',DECK)
     person(at(2.67,-355.99,base),DECK,.43,1.12)
 def person(p,group,a,size,ride=False):
     b=Mesh()

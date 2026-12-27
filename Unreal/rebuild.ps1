@@ -36,5 +36,7 @@ if ($livExit -ne 0) {
     if (!(Select-String -LiteralPath (Join-Path $PSScriptRoot 'living.log') -SimpleMatch 'COMPLETE_LIVING_WORLD')) { throw 'See living.log.' }
     Write-Warning 'setup_living_world.py reported transient errors. Check living.log and check_level.py.'
 }
+if ((Invoke-AeralisJob 'wing_materials.py' -AllowRender | Select-Object -Last 1) -ne 0) { throw 'See wings.log.' }
+if ((Invoke-AeralisJob 'art_direction.py' | Select-Object -Last 1) -ne 0) { throw 'See light.log.' }
 if ((Invoke-AeralisJob 'check_level.py' -AllowRender | Select-Object -Last 1) -ne 0) { throw 'See check.log.' }
 Get-Content -LiteralPath (Join-Path $PSScriptRoot 'check.log')

@@ -94,6 +94,7 @@ def build():
             a.set_folder_path('Districts/'+file.stem)
             if isinstance(a,ue.StaticMeshActor):
                 c=a.static_mesh_component
+                c.set_collision_profile_name('NoCollision')
                 c.set_collision_enabled(ue.CollisionEnabled.NO_COLLISION)
                 if c.static_mesh is None:note('NULL',a.get_actor_label())
         note('COUNT',file.name,len(meshes),'expected',sector['objects'])

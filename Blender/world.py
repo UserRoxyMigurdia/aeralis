@@ -105,29 +105,43 @@ def trunk():
     b.make('Seventeen crown limbs',CROWN)
     return ends
 def avenue(t):
-    return 34+123*exp(-t/5.35)+4.4*cos(t*.76)+3*sin(t*3.1),-pi/2+(t-.48)*tau,25+37.5*t,14+38*exp(-t/6)
+    return 34+18*smooth((t-11)/7)+123*exp(-t/5.35)+4.4*cos(t*.76)+3*sin(t*3.1),-pi/2+(t-.48)*tau,25+37.5*t,21+31*exp(-t/6)
 def loop(t):
     return 314+19*sin(3*t+.3),t,327+121*cos(t+.27)-68*sin(2*t),34
 def roadway(fn,steps,nm,group):
     b=Mesh()
+    repeats=round(sum(max(1,fn(t)[0]-5.35)*abs(fn(t)[1]-fn(steps[j-1])[1]) for j,t in enumerate(steps) if j)/4.)
     for i,t in enumerate(steps):
         r,a,z,w=fn(t)
         def pt(dr,dz):return xy(a,r+dr,z+dz)
-        profile=[(-w,-3.5),(-w,1.6),(-.38*w,1.1),(-8,0),(-2.8,0),(-2.6,.4),(-.85,.4),(-.8,.1),(0,.1),(0,-.52),(-.44,-.55),(-.44,-2.45),(-.12,-2.51),(-.2,-2.92),(-1.2,-3.2),(-1.3,-3.65),(-5,-4.1),(-w,-3.5)]
-        keys=['chalk','sod0','sod1','path','rim','sod2','chalk','rim','rim','grey','chalk','rim','rim','grey','grey','grey','grey']
+        # A raised stone border and a crowned carriageway. The inset of every
+        # verge is measured from the outer edge, even on the tight upper turns.
+        profile=[(-w,-3.5),(-w,1.48),(-max(10.2,w*.38),.56),(-8.37,.16),(-8.14,.16),(-8.12,.02),
+                 (-7.81,.02),(-5.35,.091),(-2.89,.02),(-2.58,.02),(-2.56,.26),(-2.27,.26),
+                 (-.87,.26),(-.81,.18),(0,.18),(0,-.52),(-.44,-.55),(-.44,-2.45),(-.12,-2.51),
+                 (-.2,-2.92),(-1.2,-3.2),(-1.3,-3.65),(-5,-4.1),(-w,-3.5)]
+        keys=['chalk','sod0','sod1','rim','grey','grey','path','path','grey','grey','rim','sod1',
+              'chalk','rim','rim','grey','chalk','rim','rim','grey','grey','grey','grey']
+        assert all(profile[k][0]<profile[k+1][0] for k in range(1,14))
         row=[pt(*v) for v in profile]
         if i:
             for j,k in enumerate(keys):
-                b.q(prev[j],row[j],row[j+1],prev[j+1],k,(row[j]-prev[j]).length/5,(row[j]-row[j+1]).length/5,u0,0)
-            if i:b.bar(pt(-.42,1.27),old,.21,'rim')
-            if i%2==0:
+                # The old order made the exposed road point down. Use arc-length UVs
+                # shared across the centreline and an integral number of repeats.
+                v=(profile[j][0]+8.12)/4. if k=='path' else 0.
+                dv=(row[j]-row[j+1]).length/4.
+                du=repeats/(len(steps)-1)
+                b.face((prev[j],prev[j+1],row[j+1],row[j]),k,[(u0,v),(u0,v+dv),(u0+du,v+dv),(u0+du,v)])
+            access=fn==avenue and any(abs(t-s)*tau*r<4.4 for s in (5.142,6.833,11.18,12.86))
+            if not access:b.bar(pt(-.42,1.27),old,.21,'rim')
+            if not access and i%(2 if fn==avenue else 1)==0:
                 b.box(pt(-.48,.1),.53,.57,1.32,'chalk',a)
                 b.box(pt(-.48,1.39),.63,.68,.23,'rim',a)
-            if i%12==0:
+            if i%(24 if fn==avenue else 12)==0:
                 b.bar(pt(-w+4,-14),pt(-5,-3.2),2.7,'grey',3.2)
                 b.box(pt(-4.6,-4.75),2.3,3.7,1.5,'chalk',a)
         old=pt(-.42,1.27)
-        u0=(u0+(row[7]-prev[7]).length/5) if i else 0
+        u0=repeats*i/(len(steps)-1)
         prev=row
     b.make(nm,group)
 def bridge(p,q,w,n,group,name,pillars=True):
@@ -137,6 +151,10 @@ def bridge(p,q,w,n,group,name,pillars=True):
     span=dist/n
     side=xy(a+pi/2)
     along=xy(a)
+    if name.startswith('Skyway') and name.endswith('.A'):
+        # Splay the landing across the parapet opening, away from the traffic lane.
+        radial=atan2(p.y,p.x)
+        b.bar(p-xy(radial,8.75,1.12),p+xy(radial,5.5,-1.12),7.2,'chalk',2.58)
     for j in range(n):
         start=p+f*(j/n)
         end=p+f*((j+1)/n)
@@ -181,7 +199,7 @@ def spans():
         q=xy(end,er-12,z+3)
         p=xy(a,r-4,z)
         mid=p.lerp(q,.49)+at(0,56,8)
-        bridge(p,mid,17,3,HALO,'Skyway %02d.A'%(i+1),False)
+        bridge(p+xy(a,10.4),mid,17,3,HALO,'Skyway %02d.A'%(i+1),False)
         bridge(mid,q,17,3,HALO,'Skyway %02d.B'%(i+1),False)
         if DETAIL:SKY_PLOTS.append((p,mid,q,i))
         b=Mesh()
@@ -316,9 +334,11 @@ def build():
     print('Trunk',flush=True)
     ends=trunk()
     for level in range(19):
-        roadway(avenue,[level+j/160 for j in range(161)],'Helix • %02d'%(level+1),HELIX)
+        roadway(avenue,[level+j/320 for j in range(321)],'Helix • %02d'%(level+1),HELIX)
     roadway(loop,[j*tau/456 for j in range(457)],'Crown ring',HALO)
     spans()
+    import clearance
+    clearance.clear()
     fortress()
     if DETAIL:
         from dressing import finish

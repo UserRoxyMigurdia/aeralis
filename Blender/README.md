@@ -93,3 +93,15 @@ blender -b --factory-startup --python-exit-code 1 -P Blender/verify.py -- --citi
 ## 资源与许可
 
 脚本按仓库的 MIT 许可发布。EZ Tree、Poly Haven、Carve、动物模型和生成贴图沿用[资源清单](../docs/美术资源.md)中的来源与许可。渲染图来自本工程，不包含参考原图。
+
+## 螺旋街和飞龙的空间检查
+
+用 Blender 5.3 打开生成好的城区版，按下面的命令独立检查路面和飞行轨迹。命令从仓库根目录执行。
+
+```powershell
+& 'D:/Blender 5.3/blender.exe' -b Blender/Aeralis_Cities.blend --python-exit-code 1 -P Blender/check_avenue.py -P Blender/check_flight.py
+```
+
+- `clearance.py` 沿车道横断面扫出拱形空间，用 Blender 的 Manifold 布尔运算在交叉的树枝和支墩中留出通道。19 层环路每圈独立，上层外扩给树干和房屋留位置。
+- `check_avenue.py` 检查顶面法线、逐圈接缝、外环闭合和 19,608 处净空。采样覆盖车道中央、两侧以及邻近的塔楼和民居。
+- `check_flight.py` 从 UE 端的 `flight.py` 读取六条飞龙航线，每半秒检查一次相互间距和主体结构间距，并检查循环接头。该检查不覆盖所有翅尖和装饰物。

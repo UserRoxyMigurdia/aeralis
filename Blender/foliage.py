@@ -76,11 +76,11 @@ def leaf(b,p,n,size,key,rng,radial):
     t=perp(n)
     t.rotate(Matrix.Rotation(rng.uniform(0,tau),3,n))
     s=n.cross(t)
-    tip=p+t*size+n*(-.16*size)
+    tip=p+t*size+n*(-.24*size)
     base=p-t*size*.22
     fold=n*(.15*size)
-    left=p+t*size*.35+s*size*.33-fold
-    right=p+t*size*.35-s*size*.33-fold
+    left=p+t*size*.41+s*size*.245-fold
+    right=p+t*size*.41-s*size*.245-fold
     w=(radial*2.4+n).normalized()
     tri(b,(base,left,tip),key,[(.5,0),(0,.4),(.5,1)],(w,w,w))
     tri(b,(base,tip,right),key,[(.5,0),(.5,1),(1,.4)],(w,w,w))
@@ -91,14 +91,14 @@ def clump(b,c,r,palette=0,leaves=None,rng=None,core=0,squash=.82,size=.44):
     verts,faces=icosphere(core)
     k1,k2,k3=rng.uniform(1.6,3.1),rng.uniform(1.8,3.6),rng.uniform(0,tau)
     def shell(d,scale=1):
-        bump=1+.13*sin(k1*d.x+k3)*cos(k2*d.y)+.09*sin(k2*d.z*1.7+k3)
+        bump=1+.16*sin(k1*d.x+k3)*cos(k2*d.y)+.11*sin(k2*d.z*1.7+k3)+.057*cos(8*d.x+5*d.y-3*d.z)
         q=V((d.x*r*bump*scale,d.y*r*bump*scale,d.z*r*bump*scale*squash))
         if q.z<-r*.42:q.z=-r*.42+(q.z+r*.42)*.35
         return c+q
     def radial(d):
         return V((d.x,d.y,d.z/squash+.25)).normalized()
     # Recessed dark core fills deep gaps without showing through as a bald sphere.
-    pts=[shell(d,.68) for d in verts]
+    pts=[shell(d,.78 if core else .68) for d in verts]
     for a,bb,cc in faces:
         mid=(verts[a]+verts[bb]+verts[cc]).normalized()
         light=.55*mid.dot(SUN)+.45*mid.z
@@ -129,19 +129,19 @@ def crown_from_cards(b,pts,size,palette,seed,cell):
         group=cells[key]
         c=sum(group,V())/len(group)
         r=cell*rng.uniform(.82,1.04)*min(1.22,.84+.05*len(group))
-        clump(b,c,r,palette,int(46+min(len(group),10)*2.8),rng,0,rng.uniform(.70,.88),size)
+        clump(b,c,r,palette,int(74+min(len(group),10)*3.9),rng,1,rng.uniform(.70,.88),size)
     return len(cells)
 def bush(b,p,r,seed):
     """Low shrub: 2-3 tight overlapping leafy sub-clumps sitting on the ground."""
     rng=random.Random(seed)
     pal=rng.randrange(4)
-    clump(b,p+Z*r*.34,r*.66,pal,34,rng,0,.72,.44)
+    clump(b,p+Z*r*.34,r*.66,pal,34,rng,0,.76,.315)
     a=rng.uniform(0,tau)
     q=p+xy(a,r*.48,r*.20)
-    clump(b,q,r*.46,pal,22,rng,0,.72,.44)
+    clump(b,q,r*.46,pal,22,rng,0,.76,.315)
     if r>1.6:
         q2=p+xy(a+rng.uniform(1.8,2.9),r*.52,r*.18)
-        clump(b,q2,r*.46,pal,22,rng,0,.72,.44)
+        clump(b,q2,r*.46,pal,22,rng,0,.76,.315)
 def vine(b,p,w,h,a,seed):
     """Cascading greenery along the spiral avenue edges: 8 folded leaves draping down."""
     rng=random.Random(seed)

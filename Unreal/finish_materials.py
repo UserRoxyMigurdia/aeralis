@@ -9,7 +9,8 @@ ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
 PBR_DIR = REPO / 'public' / 'world' / 'pbr'
 LOG = ROOT / 'materials.log'
-LOG.write_text('', encoding='utf8')
+if not globals().get('AERALIS_LIBRARY'):
+    LOG.write_text('', encoding='utf8')
 
 def report(*args):
     with LOG.open('a', encoding='utf8') as fp:
@@ -231,22 +232,23 @@ def build_grass_master(tex):
 
     wp = expr(m, u.MaterialExpressionWorldPosition, -1800, 0)
     wxy = mask(m, wp, '', -1600, 0, r=True, g=True)
-    wx = mask(m, wp, '', -1600, 320, r=True)
-    wy = mask(m, wp, '', -1600, 420, g=True)
 
     close_tile = scalar_param(m, 'CloseTiling', 1.0 / 480.0, -1600, -160)
-    macro_tile = scalar_param(m, 'MacroTiling', 1.0 / 3200.0, -1600, 140)
+    macro_tile = scalar_param(m, 'MacroTiling', 1.0 / 5680.0, -1600, 140)
     uv_close = mul(m, wxy, '', close_tile, '', -1380, -80)
     uv_macro = mul(m, wxy, '', macro_tile, '', -1380, 120)
 
-    # Smooth anti-tiling blend mask from low-frequency world waves.
-    w1 = add(m, mul(m, wx, '', const(m, 0.00055, -1600, 520), '', -1420, 340), '',
-             mul(m, wy, '', const(m, 0.00043, -1600, 600), '', -1420, 440), '', -1260, 380)
-    w2 = add(m, mul(m, wx, '', const(m, -0.00027, -1600, 680), '', -1420, 540), '',
-             mul(m, wy, '', const(m, 0.00067, -1600, 760), '', -1420, 640), '', -1260, 560)
-    blend_raw = mul(m, add(m, sin_node(m, w1, '', -1100, 380), '', cos_node(m, w2, '', -1100, 560), '', -940, 460), '',
-                    const(m, 0.35, -940, 600), '', -780, 480)
-    blend_mask = clamp01(m, add(m, blend_raw, '', const(m, 0.45, -780, 600), '', -620, 480), '', -460, 480)
+    # Sample actual meadow patterns on two unrelated scales. Warp the rock UVs
+    # with the first sample to break up long rows, including at far mip levels.
+    cover = tex_param(m, 'MeadowCover', tex['aerial_grass_rock_diff_1k'], u.MaterialSamplerType.SAMPLERTYPE_COLOR, -1880, 650)
+    conn(mul(m, wxy, '', const(m, 1/63800., -2200, 680), '', -2040, 610), '', cover, 'Coordinates')
+    warp = mask(m, cover, 'RGB', -1570, 800, r=True, g=True)
+    uv_macro = add(m, uv_macro, '', mul(m, warp, '', const(m, .63, -1510, 940), '', -1370, 800), '', -1190, 80)
+    patches = tex_param(m, 'MeadowPatches', tex['Grass004_1K-JPG_Color'], u.MaterialSamplerType.SAMPLERTYPE_COLOR, -1340, 1480)
+    conn(mul(m, uv_macro, '', const(m, .321, -1660, 1450), '', -1510, 1290), '', patches, 'Coordinates')
+    mottling = add(m, mul(m, cover, 'G', const(m, 1.9, -1160, 1300), '', -960, 1260), '',
+                   mul(m, patches, 'R', const(m, 1.2, -1130, 1600), '', -960, 1410), '', -790, 1300)
+    blend_mask = clamp01(m, add(m, mottling, '', const(m, .13, -750, 1420), '', -610, 1240), '', -440, 1230)
 
     t_close_c = tex_param(m, 'CloseColor', tex['Grass004_1K-JPG_Color'], u.MaterialSamplerType.SAMPLERTYPE_COLOR, -1100, -480)
     t_close_n = tex_param(m, 'CloseNormal', tex['Grass004_1K-JPG_NormalDX'], u.MaterialSamplerType.SAMPLERTYPE_NORMAL, -1100, -240)
@@ -321,7 +323,7 @@ def build_foliage_master(tex):
 
     wp = expr(m, u.MaterialExpressionWorldPosition, -1600, 0)
     wxy = mask(m, wp, '', -1400, -140, r=True, g=True)
-    uv = mul(m, wxy, '', const(m, 1.0 / 260.0, -1400, -40), '', -1220, -120)
+    uv = mul(m, wxy, '', const(m, 1.0 / 105.0, -1400, -40), '', -1220, -120)
 
     t_moss_c = tex_param(m, 'MossColor', tex['Moss002_1K-JPG_Color'], u.MaterialSamplerType.SAMPLERTYPE_COLOR, -980, -360)
     t_moss_n = tex_param(m, 'MossNormal', tex['Moss002_1K-JPG_NormalDX'], u.MaterialSamplerType.SAMPLERTYPE_NORMAL, -980, -80)
@@ -346,20 +348,20 @@ def build_foliage_master(tex):
     rough = add(m, const(m, 0.46, -640, 260), '', mul(m, t_moss_r, 'R', const(m, 0.34, -640, 340), '', -460, 240), '', -240, 240)
     out_prop(rough, '', u.MaterialProperty.MP_ROUGHNESS)
 
-    # Two-frequency WPO wind wave: gentle valley gust (9 cm) + crisp leaf flutter (3 cm).
+    # Two-frequency WPO wind wave: gentle valley gust and smaller local leaf flutter.
     tm = expr(m, u.MaterialExpressionTime, -1600, 480)
     wx = mask(m, wp, '', -1400, 560, r=True)
     wy = mask(m, wp, '', -1400, 660, g=True)
-    gust_p = add(m, mul(m, tm, '', const(m, 1.15, -1400, 460), '', -1200, 480), '',
+    gust_p = add(m, mul(m, tm, '', const(m, .31, -1400, 460), '', -1200, 480), '',
                  add(m, mul(m, wx, '', const(m, 0.0024, -1400, 740), '', -1200, 580), '',
                      mul(m, wy, '', const(m, 0.0019, -1400, 820), '', -1200, 680), '', -1020, 620), '', -840, 540)
-    flut_p = add(m, mul(m, tm, '', const(m, 3.8, -1400, 900), '', -1200, 780), '',
+    flut_p = add(m, mul(m, tm, '', const(m, 1.4, -1400, 900), '', -1200, 780), '',
                  add(m, mul(m, wx, '', const(m, 0.021, -1400, 980), '', -1200, 880), '',
                      mul(m, wy, '', const(m, 0.017, -1400, 1060), '', -1200, 980), '', -1020, 920), '', -840, 840)
-    sway_x = add(m, mul(m, sin_node(m, gust_p, '', -660, 540), '', const(m, 9.0, -660, 640), '', -480, 560), '',
-                 mul(m, sin_node(m, flut_p, '', -660, 840), '', const(m, 3.0, -660, 940), '', -480, 860), '', -300, 680)
-    sway_y = mul(m, cos_node(m, gust_p, '', -660, 700), '', const(m, 5.5, -660, 780), '', -480, 700)
-    sway_z = mul(m, sin_node(m, flut_p, '', -660, 1020), '', const(m, 1.8, -660, 1100), '', -480, 1020)
+    sway_x = add(m, mul(m, sin_node(m, gust_p, '', -660, 540), '', const(m, 5.2, -660, 640), '', -480, 560), '',
+                 mul(m, sin_node(m, flut_p, '', -660, 840), '', const(m, .92, -660, 940), '', -480, 860), '', -300, 680)
+    sway_y = mul(m, cos_node(m, gust_p, '', -660, 700), '', const(m, 2.7, -660, 780), '', -480, 700)
+    sway_z = mul(m, sin_node(m, flut_p, '', -660, 1020), '', const(m, .69, -660, 1100), '', -480, 1020)
     wpo = append2(m, append2(m, sway_x, '', sway_y, '', -120, 700), '', sway_z, '', 60, 760)
     out_prop(wpo, '', u.MaterialProperty.MP_WORLD_POSITION_OFFSET)
 
@@ -384,7 +386,7 @@ def build_crop_master(tex):
     tm = expr(m, u.MaterialExpressionTime, -1400, 460)
 
     # Rolling sunlit wind-wave brightness across wheat fields.
-    gust_p = add(m, mul(m, tm, '', const(m, 1.85, -1200, 480), '', -1020, 460), '',
+    gust_p = add(m, mul(m, tm, '', const(m, .47, -1200, 480), '', -1020, 460), '',
                  add(m, mul(m, wx, '', const(m, 0.0042, -1200, 560), '', -1020, 560), '',
                      mul(m, wy, '', const(m, 0.0055, -1200, 640), '', -1020, 660), '', -840, 600), '', -660, 520)
     gust_s = sin_node(m, gust_p, '', -480, 520)
@@ -431,9 +433,14 @@ def build_grass_tuft_master(tex):
     # Root at UV.y=1 -> tip at UV.y=0.
     uv_v = mask(m, uv, '', -1100, 480, g=True)
     tip_t = clamp01(m, one_minus(m, uv_v, '', -920, 480), '', -760, 480)
-    grad = lerp(m, const3(m, (0.28, 0.56, 0.16), -760, -440), '', const3(m, (0.95, 1.38, 0.42), -760, -340), '', tip_t, '', -520, -380)
-    out_c = mul(m, t_col, 'RGB', grad, '', -260, -300)
+    # Use the photo for fine variation. Its darkest soil pixels should not
+    # turn thin, double-sided blades into black streaks against the verge.
+    grad = lerp(m, const3(m, (.036,.076,.012), -760, -440), '', const3(m, (.36,.49,.084), -760, -340), '', tip_t, '', -520, -380)
+    fiber = lerp(m, const(m, .69, -820, -600), '', t_col, 'G', const(m,.32,-800,-510), '', -540, -640)
+    out_c = mul(m, fiber, '', grad, '', -260, -300)
     out_prop(out_c, '', u.MaterialProperty.MP_BASE_COLOR)
+    transmitted = mul(m, out_c, '', const(m,.29,-140,-590), '', 60,-480)
+    out_prop(transmitted, '', u.MaterialProperty.MP_EMISSIVE_COLOR)
     out_prop(mul(m, out_c, '', const3(m, (1.35, 1.45, 0.45), -260, -140), '', -40, -160), '', u.MaterialProperty.MP_SUBSURFACE_COLOR)
     out_prop(scale_normal(m, t_nor, const(m, 0.55, -760, 40), -600, -20), '', u.MaterialProperty.MP_NORMAL)
     out_prop(add(m, const(m, 0.52, -760, 240), '', mul(m, t_rgh, 'R', const(m, 0.30, -760, 320), '', -560, 240), '', -340, 240), '', u.MaterialProperty.MP_ROUGHNESS)
@@ -443,10 +450,10 @@ def build_grass_tuft_master(tex):
     wy = mask(m, wp, '', -1200, 740, g=True)
     tm = expr(m, u.MaterialExpressionTime, -1400, 840)
     height_w = power(m, tip_t, '', 2.0, -560, 480)
-    phase = add(m, mul(m, tm, '', const(m, 1.85, -1200, 840), '', -1000, 820), '',
+    phase = add(m, mul(m, tm, '', const(m, .47, -1200, 840), '', -1000, 820), '',
                 add(m, mul(m, wx, '', const(m, 0.0042, -1200, 920), '', -1000, 920), '',
                     mul(m, wy, '', const(m, 0.0055, -1200, 1000), '', -1000, 1020), '', -820, 960), '', -620, 880)
-    sway = mul(m, sin_node(m, phase, '', -420, 880), '', const(m, 11.0, -420, 980), '', -240, 880)
+    sway = mul(m, sin_node(m, phase, '', -420, 880), '', const(m, 6.8, -420, 980), '', -240, 880)
     disp_x = mul(m, sway, '', height_w, '', -40, 740)
     disp_y = mul(m, mul(m, sway, '', const(m, 0.45, -240, 1020), '', -40, 920), '', height_w, '', 140, 860)
     wpo = append2(m, append2(m, disp_x, '', disp_y, '', 320, 780), '', const(m, 0.0, 320, 880), '', 500, 800)
@@ -674,7 +681,8 @@ def main():
 
 
 try:
-    main()
+    if not globals().get('AERALIS_LIBRARY'):
+        main()
 except Exception:
     report(traceback.format_exc())
     raise
