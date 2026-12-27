@@ -57,7 +57,7 @@
 | 08_MillRoad.glb | 磨坊巷、东门、街巷与旗帜花园（`--cities`） |
 | 09_SouthGate.glb | 南门区与灯笼街（`--cities`） |
 
-交换文件内嵌 PNG 或 JPEG，沿用基础色和透明裁剪。镜头雾、云卡、天空、日照与调色仅用于 Blender 预览。9 分区 UE 5.9 工程的自动重建与验收见 [Unreal/](../Unreal/)（`rebuild.ps1` 与 `Aeralis/Fly.cmd`）。
+交换文件内嵌 PNG 或 JPEG，沿用基础色和透明裁剪。镜头雾、云卡、天空、日照与调色仅用于 Blender 预览。扩展城区 `boroughs.py` 已将 7 座风车的扇叶拆分为独立绕局部 `+X` 轴旋转的 `Windmill sails` 网格；`make_ue_props.py` 额外生成用于 UE 5.9 实例化散播的轻量 `SM_GrassTuft.glb`（60 三角面）和 `SM_DustMote.glb`（4 三角面）。9 分区 UE 5.9 工程的 CC0 PBR 升级、完整动态世界构建与验收见 [Unreal/](../Unreal/)（`rebuild.ps1` 与 `Aeralis/Fly.cmd`）。
 
 ## 扩展城区预览（`Cities1–6.png`）
 

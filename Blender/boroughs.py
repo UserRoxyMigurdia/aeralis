@@ -216,19 +216,25 @@ def gate():
     dial(b,at(0,-4.18,18),-pi/2,1.8)
     register('East tollgate',b,15)
 def mill():
+    global WINDMILL_SAILS
     b=Mesh()
     b.pole(-Z*6,Z*17,5.2,3.42,'chalk',12,5)
     for z in [0,10.2,17]:b.pole(Z*z,Z*(z+.56),4.56,4.56,'oak',12)
     spire(b,Z*17.4,4.72,8.55,'rust',12)
-    p=at(0,-6.23,15)
-    b.pole(p-EY,p+EY*3.8,.81,.72,'oak')
     for i in range(4):
         t=i*pi/2+.58
-        d=at(cos(t),0,sin(t));s=at(-sin(t),0,cos(t))
-        b.bar(p,p+d*11.72,.39,'oak')
-        b.q(p+d*2,p+d*11.51,p+d*11.51+s*2.36,p+d*2+s*1.63,'linen')
-        for j in range(6):b.bar(p+d*(j*1.85+2),p+d*(j*1.85+2)+s*(1.68+j*.14),.13,'beam')
         window(b,xy(t,4.26,4.38),t,1.41,3.22)
+    # Build sails in local YZ plane around hub (0,0,0) with axle along local +X
+    # pointing outward so UE Roll (Rotation.X) spins them cleanly without gimbal lock.
+    sails=Mesh()
+    sails.pole(at(-3.8,0,0),at(1.0,0,0),.72,.81,'oak')
+    for i in range(4):
+        t=i*pi/2+.58
+        d=at(0,cos(t),sin(t));s=at(0,-sin(t),cos(t))
+        sails.bar(V(),d*11.72,.39,'oak')
+        sails.q(d*2,d*11.51,d*11.51+s*2.36,d*2+s*1.63,'linen')
+        for j in range(6):sails.bar(d*(j*1.85+2),d*(j*1.85+2)+s*(1.68+j*.14),.13,'beam')
+    WINDMILL_SAILS=sails.data('Windmill sails')
     register('Windmill',b,10)
 def library():
     mat('wine',None,(.37,.024,.028))
@@ -263,6 +269,9 @@ def site(kind,g,x,y,a=0,s=1,mandatory=False):
     o=obj(kind,data,g,p,a,s)
     o['borough']=g[5:]
     o['building_type']=kind
+    if kind==MILL:
+        hub=p+(Matrix.Rotation(a,3,'Z')@at(0,-6.23,15))*s
+        obj('Windmill sails',WINDMILL_SAILS,g,hub,a-pi/2,s)
     return o
 def byroad(kind,g,x,t,s=1,mandatory=False):
     p=position(x,t)
